@@ -73,6 +73,8 @@ void setMotors(int left, int right) {
   const BANG_INO = `/*
  * 3-sensor line follower using digitalRead (black = HIGH)
  * Sensors: left A0, centre A1, right A2.  (Robot > Sensors > Count = 3)
+ * Handles curves, 90° corners, crossings and gaps. Acute corners need more
+ * sensors: see the "rNest LFR · turns + inverted" example.
  */
 #define ENA 5
 #define IN1 7
@@ -86,6 +88,8 @@ void setMotors(int left, int right) {
 #define RIGHT_S  A2
 
 int speed = 150;
+int spin  = 130;      // turn speed when the line is lost at a corner
+int lastSide = 0;     // -1 = line last seen on the left, 1 = right, 0 = centre
 
 void setup() {
   pinMode(LEFT_S, INPUT); pinMode(CENTER_S, INPUT); pinMode(RIGHT_S, INPUT);
@@ -98,10 +102,17 @@ void loop() {
   int c = digitalRead(CENTER_S);
   int r = digitalRead(RIGHT_S);
 
+  // remember where the line was, for when all three lose it
+  if (l && !r)      lastSide = -1;
+  else if (r && !l) lastSide = 1;
+  else if (c)       lastSide = 0;
+
   if (l && !r)       drive(-40, speed);       // line on the left  -> turn left
   else if (r && !l)  drive(speed, -40);       // line on the right -> turn right
-  else if (c)        drive(speed, speed);     // centred           -> straight
-  else               drive(speed / 2, speed / 2);
+  else if (c || (l && r)) drive(speed, speed); // centred or crossing -> straight
+  else if (lastSide < 0) drive(-spin, spin);  // lost after a left turn  -> spin left
+  else if (lastSide > 0) drive(spin, -spin);  // lost after a right turn -> spin right
+  else               drive(speed / 2, speed / 2); // lost while centred (gap) -> keep going
 }
 
 void drive(int left, int right) {
