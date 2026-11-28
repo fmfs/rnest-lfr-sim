@@ -124,6 +124,8 @@ select option { background: var(--panel-2); color: var(--text); }
   border-bottom: 1px solid var(--line); background: var(--panel);
 }
 .pane-tools { height: 38px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.pane-tools select { min-width: 0; flex: 1 1 0; width: auto; }
+.pane-tools .btn { flex: none; }
 
 .ftab {
   height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px;
@@ -169,7 +171,8 @@ select option { background: var(--panel-2); color: var(--text); }
 #stage.tool-draw { cursor: crosshair; }
 
 .strip {
-  position: absolute; left: 12px; top: 12px; display: flex; gap: 3px; padding: 6px;
+  position: absolute; left: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 3px; padding: 6px;
+  max-width: calc(100% - 230px);   /* never runs under Move robot / Follow / Fit */
   background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r);
 }
 .strip .s { width: 22px; height: 26px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: var(--panel-2); border-radius: 2px; position: relative; overflow: hidden; }
@@ -261,7 +264,7 @@ input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 
 }
 .chips button:hover { color: var(--text); border-color: var(--muted); }
 .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.picrow { display: flex; gap: 6px; }
+.picrow { display: flex; flex-wrap: wrap; gap: 6px; }
 .chgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin-top: 8px; }
 .ch {
   height: 24px; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; background: var(--ed);
@@ -324,6 +327,11 @@ input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 
 /* ---------- responsive ---------- */
 @media (max-width: 1180px) {
   .hud .stat:nth-child(4) { display: none; }
+  .topbar { gap: 10px; }
+  .brand-tag, .tb-label { display: none; }
+  .brand { padding-right: 10px; }
+  .hud { gap: 12px; }
+  .tabs button { font-size: 11px; }
   .ws { grid-template-columns: minmax(300px, 36%) minmax(0, 1fr) 240px; }
 }
 @media (max-width: 900px) {
@@ -340,6 +348,8 @@ input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 
   }
   .p-side { overflow: visible; }
   .strip .s { width: 18px; }
+  .strip { top: 50px; max-width: calc(100% - 24px); }   /* stacked layout: strip goes under the view buttons */
+  .brand-tag, .tb-label { display: inline-block; }
 }
 @media (max-width: 480px) {
   .tb-group { flex-wrap: wrap; }

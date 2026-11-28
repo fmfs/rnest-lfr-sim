@@ -92,6 +92,58 @@
   const keepNewlines = (str) => str.replace(/[^\n]/g, ' ');
   const newlinesOf = (str) => '\n'.repeat((str.match(/\n/g) || []).length);
 
+  // ---------- integer variables ----------
+  // Scalar names declared int/long/byte/... (not arrays). A name also declared float/double/char/bool/String is left alone.
+  const INT_DECL = '(?:unsigned\\s+|signed\\s+)?(?:long\\s+long|long\\s+int|short\\s+int|byte|int|short|long|word|size_t|u?int(?:8|16|32|64)_t|unsigned|signed)\\b';
+  const OTHER_DECL = '(?:long\\s+double|float|double|char|bool|boolean|String)\\b';
+  function declaredNames(m, Q, typeRe, cb) {
+    const re = new RegExp(`(?<![\\w.])${Q}(${typeRe})\\s+(?=[A-Za-z_])`, 'g');
+    let x;
+    while ((x = re.exec(m))) {
+      let k = re.lastIndex, depth = 0, start = k;
+      for (; k < m.length; k++) {
+        const ch = m[k];
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') { if (!depth) break; depth--; }
+        else if (!depth && (ch === ',' || ch === ';')) {
+          const mm = m.slice(start, k).match(/^\s*([A-Za-z_]\w*)\s*(?:=|$)/);
+          if (mm) cb(mm[1], x[1]);
+          if (ch === ';') break;
+          start = k + 1;
+        }
+      }
+    }
+  }
+  function collectIntVars(s, Q) {
+    const m = mask(s), ints = new Map(), other = new Set();
+    declaredNames(m, Q, INT_DECL, (name, type) => ints.set(name, /byte|uint8_t/.test(type) ? 'byte' : 'int'));
+    declaredNames(m, Q, OTHER_DECL, (name) => other.add(name));
+    for (const n of other) ints.delete(n);
+    return ints;
+  }
+  function truncIntAssignments(s, vars) {
+    if (!vars.size) return s;
+    const m = mask(s), edits = [];
+    const re = new RegExp(`(?<![\\w.$])(${[...vars.keys()].join('|')})\\s*(=|\\+=|-=|\\*=|\\/=|%=)(?!=)`, 'g');
+    let x;
+    while ((x = re.exec(m))) {
+      const name = x[1], op = x[2], exprStart = x.index + x[0].length;
+      let k = exprStart, depth = 0;
+      for (; k < m.length; k++) {
+        const ch = m[k];
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') { if (!depth) break; depth--; }
+        else if (!depth && (ch === ',' || ch === ';')) break;
+      }
+      if (!m.slice(exprStart, k).trim()) continue;
+      const [pre, post] = vars.get(name) === 'byte' ? ['((Math.trunc(', ') % 256 + 256) % 256)'] : ['Math.trunc(', ')'];
+      if (op === '=') edits.push({ pos: exprStart, text: pre });
+      else edits.push({ pos: x.index + x[0].length - op.length, del: op.length, text: `= ${pre}${name} ${op[0]} (` });
+      edits.push({ pos: k, text: op === '=' ? post : ')' + post });
+    }
+    return applyEdits(s, edits);
+  }
+
   // ---------- Arduino C++ -> JS ----------
   const BASE_TYPES = [
     'long\\s+long', 'long\\s+int', 'short\\s+int', 'long\\s+double',
@@ -195,6 +247,9 @@
     s = replaceMasked(s, /(?<![\w.])(?:int|long|byte|word)\s*\(/g, () => 'Math.trunc(');
     s = replaceMasked(s, /(?<![\w.])(?:float|double)\s*\(/g, () => 'Number(');
 
+    // 6b. remember which scalar variables are integers (int, long, byte ...) so their assignments truncate
+    const intVars = collectIntVars(s, Q);
+
     // 7. declarations -> let / const
     s = replaceMasked(s, new RegExp(`(?<![\\w.])(${Q})${T}\\s+(?=[A-Za-z_])`, 'g'),
       (x) => (/\bconst\b|\bconstexpr\b/.test(x[1]) ? 'const ' : 'let '));
@@ -246,6 +301,9 @@
       }
       s = applyEdits(s, edits);
     }
+
+    // 10. integer variables: every assignment keeps a whole number, like on the board
+    s = truncIntAssignments(s, intVars);
     return s;
   }
 

@@ -8,7 +8,12 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const LS = {
     get(k, d) { try { const v = localStorage.getItem('rnest.lfr.' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
-    set(k, v) { try { localStorage.setItem('rnest.lfr.' + k, JSON.stringify(v)); } catch (_) { /* storage unavailable */ } },
+    set(k, v) {
+      try { localStorage.setItem('rnest.lfr.' + k, JSON.stringify(v)); }
+      catch (_) {   // storage full or blocked: say so once, so work is not lost silently
+        if (!LS.warned) { LS.warned = true; setTimeout(() => sysLog('Browser storage is full or blocked: changes are not being saved. Remove the robot picture or download your code (↓).', 'warn'), 0); }
+      }
+    },
   };
   const fmtTime = (ms) => {
     const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, x = Math.floor(ms % 1000);
@@ -171,7 +176,8 @@
 
   // ---------- errors ----------
   function reportError(err, line) {
-    const ln = line ?? LFR.errorLine(err);
+    let ln = line ?? LFR.errorLine(err);
+    if (ln && ln > editor.value.split('\n').length) ln = null;   // error came from the simulator's own wrapper code
     const name = err && err.name && err.name !== 'Error' ? err.name : 'Error';
     const msg = (err && err.message) || String(err);
     sysLog(`${name}${ln ? ` · line ${ln}` : ''}: ${msg}`, 'err');
@@ -224,6 +230,7 @@
     if (res.error) {
       reportError(res.error, res.line);
       if (lang === 'arduino') sysLog('Arduino mode supports a common C++ subset. See README → "Supported Arduino code".', 'sys');
+      else if (/\bvoid\s+(setup|loop)\s*\(/.test(code)) sysLog('This looks like an Arduino sketch. Switch the editor to Arduino (top right of the code pane).', 'warn');
       sim.status = 'error'; updateUI();
       return;
     }
@@ -776,11 +783,15 @@
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       robotPic = c.toDataURL(f.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.9);
+      if (robotPic.length > 700000) {   // big photo: WebP keeps transparency at a fraction of the size, leaving room for code and fields
+        const webp = c.toDataURL('image/webp', 0.85);
+        if (webp.startsWith('data:image/webp') && webp.length < robotPic.length) robotPic = webp;
+      }
       try { localStorage.setItem('rnest.lfr.robotPic', JSON.stringify(robotPic)); }
       catch (_) { sysLog('Picture is used for this session only (too big to save in the browser)', 'warn'); }
       if (sim.model && !LS.get('picCfg', null)) picCfg = { len: 175, off: 52 };
       makePicImg(); buildSettings();
-      sysLog(`Robot picture loaded: ${f.name} · ${c.width}×${c.height} px. Set its length in mm under Robot > Model.`, 'ok');
+      sysLog(`Robot picture loaded: ${f.name} · ${c.width}×${c.height} px. Set its length in mm under Robot > More > Picture.`, 'ok');
     };
     im.onerror = () => { URL.revokeObjectURL(url); sysLog(`${f.name}: not an image`, 'err'); };
     im.src = url;
@@ -962,9 +973,12 @@
     pts.push([hd, hw], [-hd, -hw], [M.caster.f, 0]);
     const fs = pts.map((p) => p[0]), ls = pts.map((p) => p[1]);
     const f0 = Math.min(...fs) - 20, f1 = Math.max(...fs) + 20, l0 = Math.min(...ls) - 20, l1 = Math.max(...ls) + 20;
-    dview.s = Math.max(0.5, Math.min((W - 40) / (l1 - l0), (H - 110) / (f1 - f0)));
-    dview.x = W / 2 - ((l0 + l1) / 2) * dview.s;           // screen x = l
-    dview.y = 70 + (H - 90) / 2 + ((f0 + f1) / 2) * dview.s; // screen y = -f
+    // keep the robot (and its sensor labels) below the designer toolbar
+    const tb = $('#designTools');
+    const top = tb && !tb.hidden && tb.offsetHeight ? tb.offsetTop + tb.offsetHeight + 28 : 120, bottom = 34;
+    dview.s = Math.max(0.5, Math.min((W - 40) / (l1 - l0), (H - top - bottom) / (f1 - f0)));
+    dview.x = W / 2 - ((l0 + l1) / 2) * dview.s;                       // screen x = l
+    dview.y = top + (H - top - bottom) / 2 + ((f0 + f1) / 2) * dview.s; // screen y = -f
   }
   const dToRobot = (px, py) => [(dview.y - py) / dview.s, (px - dview.x) / dview.s];   // -> [f, l]
 
@@ -1492,6 +1506,7 @@
     else if (k === 'c') setFollow(!follow);
     else if (editing && { p: 1, l: 1, e: 1, s: 1, f: 1 }[k]) setTool({ p: 'pen', l: 'line', e: 'erase', s: 'start', f: 'finish' }[k]);
     else if (k === 'escape' && editing) exitEdit();
+    else if (k === 'escape' && designing) setDesign(false);
   });
 
   // ---------- main loop ----------
