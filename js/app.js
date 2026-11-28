@@ -83,13 +83,23 @@
     stopRun();
     editor.value = ex.code; LS.set('code', ex.code);
     setFileName(ex.file); setLang(ex.lang, false);
-    if (ex.robot) {                       // example needs a particular sensor layout on the custom robot
+    const keepCustom = ex.cfg && ex.cfg.model === 'rnest16' && sim.cfg.model === 'custom';
+    if (keepCustom) {                     // rNest code on a custom robot: keep the robot, use the rNest board wiring
       const D = sim.customDef;
-      Object.assign(D.layout, ex.robot.layout || {});
-      if (ex.robot.bus) Object.assign(D.bus, ex.robot.bus);
-      LS.set('customRobot', D);
+      D.bus = { type: 'mux', S: ['PB12', 'PB13', 'PB14', 'PB15'], SIG: 'PA4' };
+      sim.cfg.pins = Object.assign({}, LFR.ROBOTS.rnest16.driver.pins);
+      LS.set('customRobot', D); saveCfg(); buildSettings();
+    } else {
+      if (ex.robot) {                     // example needs a particular sensor layout on the custom robot
+        const D = sim.customDef;
+        Object.assign(D.layout, ex.robot.layout || {});
+        if (ex.robot.bus) Object.assign(D.bus, ex.robot.bus);
+        D.sensorsAll = null;
+        LS.set('customRobot', D);
+        sysLog('This example sets up the custom robot it needs. Robot > More > Reset to defaults brings the default robot back.', 'sys');
+      }
+      if (ex.cfg) { Object.assign(sim.cfg, ex.cfg); saveCfg(); buildSettings(); }
     }
-    if (ex.cfg) { Object.assign(sim.cfg, ex.cfg); saveCfg(); buildSettings(); }
     if (ex.field) selectField(ex.field);
     sysLog(`Loaded example: ${ex.name}`, 'ok');
   }
@@ -448,6 +458,7 @@
     if (path === 'layout.type') {
       if (v === 'custom') D.sensors = R.sensorsOf(D).map((p) => ({ ...p }));
       D.layout.type = v;
+      D.sensorsAll = null;   // the new set becomes the full array for trimming
     } else if (path === 'layout.count') {
       const n = Math.max(1, Math.min(16, Math.round(Number(v)) || 1));
       if (D.layout.type === 'custom') {
