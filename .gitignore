@@ -1,0 +1,10 @@
+# Publish only the web app. Everything else in this folder stays local.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/manifest.webmanifest
+!/README.md
+!/css/
+!/js/
+!/assets/

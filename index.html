@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rNest LFR Sim</title>
+<meta name="description" content="rNest line follower robot simulator: write or upload Arduino / JS code and watch the robot run it.">
+<meta name="theme-color" content="#0B0C0E">
+<link rel="icon" type="image/svg+xml" href="assets/symbol-tile.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=15">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#" title="rNest LFR Sim">
+    <img src="assets/lockup-h-reversed.svg" alt="rNest" class="brand-logo">
+    <span class="brand-tag">LFR&nbsp;SIM</span>
+  </a>
+
+  <div class="tb-group">
+    <span class="tb-label">Field</span>
+    <select id="fieldSelect" class="select"></select>
+    <button id="editFieldBtn" class="btn ghost" title="Draw / edit the field">Edit</button>
+  </div>
+
+  <div class="tb-group">
+    <button id="runBtn" class="btn primary" title="Run (Ctrl+Enter)">
+      <svg class="ico" viewBox="0 0 16 16" id="runIco"><path d="M4 2.5v11l9-5.5z"/></svg>
+      <span id="runLbl">Run</span>
+    </button>
+    <button id="resetBtn" class="btn" title="Reset robot (R)">
+      <svg class="ico" viewBox="0 0 16 16"><path d="M8 3a5 5 0 1 1-4.6 3H1.8A6.5 6.5 0 1 0 3.6 3.4L2 1.8V6h4.2L4.7 4.5A5 5 0 0 1 8 3z"/></svg>
+      Reset
+    </button>
+    <div class="seg mono" id="speedSeg" title="Simulation speed"></div>
+  </div>
+
+  <div class="tb-spacer"></div>
+
+  <div class="hud mono">
+    <div class="stat"><span class="k">Time</span><span class="v" id="hudTime">00:00.000</span></div>
+    <div class="stat"><span class="k">Lap</span><span class="v" id="hudLap">–</span></div>
+    <div class="stat"><span class="k">On line</span><span class="v" id="hudLine">–</span></div>
+    <div class="stat"><span class="k">Speed</span><span class="v" id="hudSpeed">0</span></div>
+    <div class="pill" id="statusPill">IDLE</div>
+  </div>
+</header>
+
+<main class="ws">
+  <!-- Code -->
+  <section class="pane p-editor" id="editorPane">
+    <div class="pane-head">
+      <div class="ftab"><span class="ftab-dot" id="fileDot"></span><span id="fileName">sketch.ino</span></div>
+      <div class="sp"></div>
+      <div class="seg" id="langSeg">
+        <button data-lang="arduino">Arduino</button>
+        <button data-lang="js">JS</button>
+      </div>
+    </div>
+    <div class="pane-tools">
+      <select id="exampleSelect" class="select"><option value="">Examples…</option></select>
+      <div class="sp"></div>
+      <button class="btn sm" id="uploadBtn" title="Upload code (.ino / .cpp / .js)">
+        <svg class="ico" viewBox="0 0 16 16"><path d="M7.25 11V3.9L4.8 6.3 3.7 5.2 8 1l4.3 4.2-1.1 1.1-2.45-2.4V11zM2 13.5h12V15H2z"/></svg>
+        Upload
+      </button>
+      <button class="btn sm icon" id="downloadBtn" title="Download code">
+        <svg class="ico" viewBox="0 0 16 16"><path d="M7.25 1v7.1L4.8 5.7 3.7 6.8 8 11l4.3-4.2-1.1-1.1-2.45 2.4V1zM2 13.5h12V15H2z"/></svg>
+      </button>
+      <input type="file" id="fileInput" accept=".ino,.c,.cpp,.h,.js,.txt" hidden>
+    </div>
+    <div class="editor" id="editor"></div>
+    <div class="drop" id="dropHint" hidden><div>Drop <b>.ino</b> / <b>.cpp</b> / <b>.js</b> to load</div></div>
+  </section>
+
+  <!-- Stage -->
+  <section class="pane p-stage">
+    <div class="stage" id="stageWrap">
+      <canvas id="stage"></canvas>
+
+      <div class="strip mono" id="strip" title="Live sensors, left to right"></div>
+
+      <div class="ftools" id="fieldTools" hidden>
+        <div class="seg" id="toolSeg">
+          <button data-tool="pen" title="Freehand line (P)">Pen</button>
+          <button data-tool="line" title="Straight line, Shift snaps 15° (L)">Line</button>
+          <button data-tool="erase" title="Erase line (E)">Erase</button>
+          <button data-tool="start" title="Click = start position, drag = heading (S)">Start</button>
+          <button data-tool="finish" title="Drag to place the finish gate (F)">Finish</button>
+        </div>
+        <select id="widthSelect" class="select sm mono" title="Line width">
+          <option value="15">15 mm</option><option value="20" selected>20 mm</option><option value="25">25 mm</option><option value="30">30 mm</option>
+        </select>
+        <span class="ft-sep"></span>
+        <button class="btn sm ghost" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+        <button class="btn sm ghost" id="clearBtn">Clear</button>
+        <button class="btn sm ghost" id="importBtn">Import</button>
+        <button class="btn sm ghost" id="exportBtn">Export</button>
+        <input type="file" id="fieldInput" accept=".json" hidden>
+        <button class="btn sm primary" id="doneBtn">Done</button>
+      </div>
+
+      <div class="ftools" id="designTools" hidden>
+        <span class="dt-title mono">ROBOT DESIGNER</span>
+        <span class="ft-sep"></span>
+        <button class="btn sm" id="mirrorBtn" title="Dragging a sensor also moves its mirror on the other side">Mirror L/R</button>
+        <span class="dt-read mono" id="designRead">Drag a sensor · grid 10 mm · front ↑</span>
+        <button class="btn sm primary" id="designDone">Done</button>
+      </div>
+
+      <div class="vtools">
+        <button class="btn sm" id="moveBtn" title="Drag on the field to place the robot, drag direction = heading">Move robot</button>
+        <button class="btn sm" id="followBtn" title="Camera follows robot (C)">Follow</button>
+        <button class="btn sm" id="fitBtn" title="Fit field">Fit</button>
+      </div>
+      <div class="smeta mono" id="stageMeta"></div>
+    </div>
+  </section>
+
+  <!-- Robot settings -->
+  <aside class="pane p-side" id="side"></aside>
+
+  <!-- Dock -->
+  <section class="pane p-dock">
+    <div class="pane-head">
+      <div class="dtabs" id="dockTabs">
+        <button data-tab="console" class="on">Console</button>
+        <button data-tab="telemetry">Telemetry</button>
+        <button data-tab="laps">Laps</button>
+        <button data-tab="compiled">Compiled JS</button>
+      </div>
+      <div class="sp"></div>
+      <button class="btn sm ghost" id="clearConsole">Clear</button>
+    </div>
+    <div class="dock-body">
+      <div class="console mono" id="console" data-panel="console"></div>
+      <div class="tele" data-panel="telemetry" hidden><canvas id="telemetry"></canvas></div>
+      <div class="laps mono" id="laps" data-panel="laps" hidden></div>
+      <pre class="compiled mono" id="compiled" data-panel="compiled" hidden></pre>
+    </div>
+  </section>
+</main>
+
+<footer class="statusbar mono">
+  <span id="sbState">● Ready</span>
+  <span id="sbLang">Arduino C++</span>
+  <span class="sp"></span>
+  <span id="sbCursor">Ln 1, Col 1</span>
+  <span id="sbRobot"></span>
+  <span class="sb-brand">rNest</span>
+</footer>
+
+<script src="js/robot_rnest.js?v=15"></script>
+<script src="js/robots.js?v=15"></script>
+<script src="js/sim.js?v=15"></script>
+<script src="js/transpile.js?v=15"></script>
+<script src="js/editor.js?v=15"></script>
+<script src="js/fields.js?v=15"></script>
+<script src="js/examples.js?v=15"></script>
+<script src="js/app.js?v=15"></script>
+</body>
+</html>
