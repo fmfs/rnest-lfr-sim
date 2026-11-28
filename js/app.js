@@ -516,6 +516,8 @@
     }));
     const on = (id, fn) => { const el = $('#' + id); if (el) el.addEventListener('click', fn); };
     const factory = () => {
+      const site = siteDefault();
+      if (site) { loadMyDefault(false, site); return; }
       const m = sim.cfg.model;
       sim.cfg = clone(LFR.DEFAULT_CFG); sim.cfg.model = m;
       if (m === 'custom') { sim.customDef = R.defaultCustom(); LS.set('customRobot', sim.customDef); dview.fitted = false; }
@@ -643,8 +645,14 @@
     buildSettings();
     sysLog(`Default robot saved: ${label}. The simulator now opens with it.`, 'ok');
   }
-  function loadMyDefault(announce) {
-    const snap = LS.get('myDefault', null);
+  // Built-in default robot for this site (js/site_default.js), used when the visitor has not saved their own.
+  function siteDefault() {
+    const S = LFR.SITE_DEFAULT; if (!S) return null;
+    const tmp = new LFR.Sim(); Object.assign(tmp.cfg, { model: 'rnest16', axleFromRear: S.cfg.axleFromRear }); tmp.applyCfg();
+    return { label: S.label, at: 0, cfg: clone(S.cfg), def: Object.assign(R.fromRnest(tmp), clone(S.def)), picCfg: null };
+  }
+  function loadMyDefault(announce, given) {
+    const snap = given || LS.get('myDefault', null);
     if (!snap || !snap.cfg) return false;
     stopRun();
     sim.cfg = Object.assign(clone(LFR.DEFAULT_CFG), clone(snap.cfg));
@@ -1492,6 +1500,8 @@
     loadExample(LFR.EXAMPLES[0]);
   }
   if (LS.get('myDefault', null)) loadMyDefault(false);   // open with the user's own default robot
+  else if (LS.get('ver', 1) < 3 && LFR.SITE_DEFAULT) loadMyDefault(false, siteDefault());   // first visit: the site's default robot
+  LS.set('ver', 3);
   sysLog('rNest LFR Sim ready. Write or upload an Arduino sketch, then press Run (Ctrl+Enter).', 'sys');
   requestAnimationFrame(frame);
 
