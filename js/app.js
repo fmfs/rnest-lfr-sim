@@ -451,9 +451,16 @@
     } else if (path === 'layout.count') {
       const n = Math.max(1, Math.min(16, Math.round(Number(v)) || 1));
       if (D.layout.type === 'custom') {
-        const s = R.sensorsOf(D).slice(0, n);
-        while (s.length < n) { const last = s[s.length - 1] || { f: D.layout.offset, l: 0 }; s.push({ f: last.f, l: last.l + D.layout.spacing }); }
-        D.sensors = s;
+        // Keep the full array; fewer sensors = trim equally from both ends so the rest stay centred.
+        const cur = R.sensorsOf(D);
+        if (!Array.isArray(D.sensorsAll) || D.sensorsAll.length < cur.length) D.sensorsAll = cur.map((p) => ({ ...p }));
+        const all = D.sensorsAll.map((p) => ({ ...p })), sp = D.layout.spacing;
+        while (all.length < n) {   // more than the full array: add one per side, alternating
+          if (all.length % 2) { const a = all[0] || { f: D.layout.offset, l: 0 }; all.unshift({ f: a.f, l: Math.round((a.l - sp) * 10) / 10 }); }
+          else { const b = all[all.length - 1] || { f: D.layout.offset, l: -sp }; all.push({ f: b.f, l: Math.round((b.l + sp) * 10) / 10 }); }
+        }
+        const st = Math.floor((all.length - n) / 2);
+        D.sensors = all.slice(st, st + n);
       }
       D.layout.count = n;
       if (n > 8 && D.bus.type === 'direct') { D.bus.type = 'mux'; sysLog('More than 8 sensors: wiring switched to the 16-ch mux (A0–A7 only has 8 inputs).', 'warn'); }
@@ -1015,6 +1022,7 @@
     const q = e.shiftKey ? 5 : 0.5;
     f = Math.round(f / q) * q; l = Math.round(l / q) * q;
     D.sensors[i] = { f, l };
+    D.sensorsAll = null;   // a hand-placed set becomes the new full array
     const j = n - 1 - i;
     if (mirror && j !== i) D.sensors[j] = { f, l: -l };
     if (mirror && j === i) D.sensors[i].l = 0;
@@ -1500,8 +1508,8 @@
     loadExample(LFR.EXAMPLES[0]);
   }
   if (LS.get('myDefault', null)) loadMyDefault(false);   // open with the user's own default robot
-  else if (LS.get('ver', 1) < 3 && LFR.SITE_DEFAULT) loadMyDefault(false, siteDefault());   // first visit: the site's default robot
-  LS.set('ver', 3);
+  else if (LS.get('ver', 1) < 4 && LFR.SITE_DEFAULT) loadMyDefault(false, siteDefault());   // first visit: the site's default robot
+  LS.set('ver', 4);
   sysLog('rNest LFR Sim ready. Write or upload an Arduino sketch, then press Run (Ctrl+Enter).', 'sys');
   requestAnimationFrame(frame);
 
