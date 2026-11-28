@@ -492,23 +492,32 @@
     else if (src === 'pic') { picCfg[key] = v; LS.set('picCfg', picCfg); drawMini(); }
   }
 
+  // hold-to-repeat for the − / + buttons; one timer for the whole page, stopped on any release
+  let repeatTimer = null;
+  function stopRepeat() { clearInterval(repeatTimer); repeatTimer = null; }
+  ['pointerup', 'pointercancel', 'blur'].forEach((ev) => window.addEventListener(ev, stopRepeat));
+  document.addEventListener('visibilitychange', stopRepeat);
+
   function bindSettings() {
     $$('#panelTabs button').forEach((bt) => bt.addEventListener('click', () => { panelTab = bt.dataset.tab; LS.set('panelTab', panelTab); buildSettings(); }));
     $$('#side .num').forEach((box) => {
       const inp = box.querySelector('input'), min = Number(box.dataset.min), max = Number(box.dataset.max), st = Number(box.dataset.step);
+      const k = inp.dataset.k;
+      // the panel can be rebuilt while a button is held, so always use the input that is on screen now
+      const live = () => document.querySelector(`#side input[data-k="${k}"]`) || inp;
       const commit = (v) => {
-        v = Math.max(min, Math.min(max, Number.isFinite(v) ? v : Number(inp.defaultValue)));
+        const el = live();
+        v = Math.max(min, Math.min(max, Number.isFinite(v) ? v : Number(el.defaultValue)));
         v = Math.round(v / st) * st; v = Math.round(v * 100) / 100;
-        inp.value = v; applyValue(inp.dataset.k, v, false);
+        el.value = v; applyValue(k, v, false);
       };
       inp.addEventListener('change', () => commit(Number(inp.value)));
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(Number(inp.value)); inp.blur(); } });
       box.querySelectorAll('.nb').forEach((nb) => {
-        let timer = null;
-        const bump = () => commit(Number(inp.value) + Number(nb.dataset.d) * st);
-        nb.addEventListener('pointerdown', (e) => { e.preventDefault(); bump(); timer = setInterval(bump, 110); setTimeout(() => {}, 0); });
-        const stop = () => { clearInterval(timer); timer = null; };
-        nb.addEventListener('pointerup', stop); nb.addEventListener('pointerleave', stop);
+        let reps = 0;
+        const bump = () => { if (++reps > 400) return stopRepeat(); commit(Number(live().value) + Number(nb.dataset.d) * st); };
+        nb.addEventListener('pointerdown', (e) => { e.preventDefault(); stopRepeat(); reps = 0; bump(); repeatTimer = setInterval(bump, 110); });
+        nb.addEventListener('pointerup', stopRepeat); nb.addEventListener('pointerleave', stopRepeat);
       });
     });
     $$('#side .chips').forEach((c) => c.querySelectorAll('button').forEach((bt) => bt.addEventListener('click', () => {
